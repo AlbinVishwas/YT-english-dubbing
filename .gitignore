@@ -1,7 +1,23 @@
+# Secrets
 .env
+
+# Virtual environments and other branches' checkouts
 .venv/
-__pycache__/
+venv/
+.worktrees/
+
+# Caches, outputs and files set aside for deletion
 work/
 output/
+_to_delete/
+__pycache__/
+
+# Media and logs
+*.mp4
+*.wav
+*.mp3
+*.log
 .DS_Store
-.worktrees/
+
+# The assignment brief is not part of the project
+Automated-Video-Dubbing-Assignment.pdf
