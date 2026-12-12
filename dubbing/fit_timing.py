@@ -10,22 +10,19 @@ sped up more than 1.3x.
 """
 from pathlib import Path
 
-import config
-import media
-import speak
-import translate
+from . import config, file_helpers, speak, translate
 
 
-def fit(voice_dir, lines, voice, video_seconds):
+def fit_lines(voice_dir, lines, voice, video_seconds):
     """Add "place" (when to play it), "audio", "speed" and "drift" to every line."""
     shorten_long_lines(voice_dir, lines, voice, video_seconds)
     slow_short_lines(voice_dir, lines, voice, video_seconds)
     speed_up(lines, video_seconds)
-    place(lines)
+    set_start_times(lines)
     return lines
 
 
-def plan(lines, video_seconds):
+def plan_timing(lines, video_seconds):
     """Work out when each line would start and how much it must be sped up."""
     previous_end = 0.0
     for i, line in enumerate(lines):
@@ -51,7 +48,7 @@ def plan(lines, video_seconds):
 def shorten_long_lines(voice_dir, lines, voice, video_seconds):
     # New wordings are saved, so a resumed run does not ask Gemini again.
     saved_file = voice_dir / "shortened.json"
-    saved = media.load_json(saved_file) if saved_file.exists() else {}  # id -> English
+    saved = file_helpers.load_json(saved_file) if saved_file.exists() else {}  # id -> English
     if saved:
         for line in lines:
             if str(line["id"]) in saved:
@@ -60,7 +57,7 @@ def shorten_long_lines(voice_dir, lines, voice, video_seconds):
         speak.speak(voice_dir, lines, voice)
 
     for _ in range(config.SHORTEN_ROUNDS):
-        plan(lines, video_seconds)
+        plan_timing(lines, video_seconds)
         too_long = [line for line in lines if line["too_long"]]
         if not too_long:
             return
@@ -77,7 +74,7 @@ def shorten_long_lines(voice_dir, lines, voice, video_seconds):
             if new and len(new) < len(line["english"]):
                 line["english"] = saved[str(line["id"])] = new
                 line["shortened"] = True
-        media.save_json(saved_file, saved)
+        file_helpers.save_json(saved_file, saved)
         speak.speak(voice_dir, lines, voice)
 
 
@@ -90,7 +87,7 @@ def slow_short_lines(voice_dir, lines, voice, video_seconds):
     because a voice that drags on some lines and not others sounds odd. Whatever
     gap is left stays as a pause.
     """
-    plan(lines, video_seconds)
+    plan_timing(lines, video_seconds)
     for line in lines:
         original = line["end"] - line["start"]
         shorter_by = round((1 - line["clip_seconds"] / original) * 100)
@@ -106,7 +103,7 @@ def slow_short_lines(voice_dir, lines, voice, video_seconds):
 
 def speed_up(lines, video_seconds):
     """Speed up long clips with ffmpeg's atempo, which keeps the pitch the same."""
-    plan(lines, video_seconds)
+    plan_timing(lines, video_seconds)
     for line in lines:
         line["speed"] = round(line["speed"], 3)
         line["audio"] = line["clip"]
@@ -114,11 +111,11 @@ def speed_up(lines, video_seconds):
             clip = Path(line["clip"])
             faster = clip.with_name(f"{clip.stem}_x{line['speed']:.3f}.wav")
             if not faster.exists():
-                media.run_ffmpeg(["-i", clip, "-af", f"atempo={line['speed']}"], faster)
+                file_helpers.run_ffmpeg(["-i", clip, "-af", f"atempo={line['speed']}"], faster)
             line["audio"] = str(faster)
 
 
-def place(lines):
+def set_start_times(lines):
     """Final start times, from the real length of each finished clip.
 
     A line starts at its original time, or just after the previous one ends if
@@ -128,5 +125,5 @@ def place(lines):
     for line in lines:
         line["place"] = max(line["start"], previous_end + config.GAP_SECONDS)
         line["drift"] = line["place"] - line["start"]
-        line["audio_seconds"] = media.duration(line["audio"])
+        line["audio_seconds"] = file_helpers.duration(line["audio"])
         previous_end = line["place"] + line["audio_seconds"]

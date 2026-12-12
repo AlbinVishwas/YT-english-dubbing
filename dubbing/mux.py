@@ -5,33 +5,32 @@ import wave
 
 import numpy as np
 
-import config
-import media
+from . import config, file_helpers
 
 
-def mux(voice_dir, video, lines, output):
+def make_video(voice_dir, video, lines, output):
     """Write `output`: the original picture with the English audio instead of the old."""
     # What the finished video should contain. If it matches last time, skip.
     recipe = {"clips": [[line["audio"], round(line["place"], 3)] for line in lines],
               "fade": config.FADE_SECONDS, "loudness": config.LOUDNESS_LUFS}
     recipe_file = voice_dir / "mixed.json"
-    if output.exists() and recipe_file.exists() and media.load_json(recipe_file) == recipe:
+    if output.exists() and recipe_file.exists() and file_helpers.load_json(recipe_file) == recipe:
         print("  video already made")
         return
 
     print("  building the audio track")
     track = voice_dir / "dub.wav"
-    build_track(lines, media.duration(video), track)
+    build_track(lines, file_helpers.duration(video), track)
 
     print("  setting the loudness and writing the video")
-    media.run_ffmpeg([
+    file_helpers.run_ffmpeg([
         "-i", video, "-i", track,
         "-map", "0:v:0", "-map", "1:a:0",  # picture from the video, sound only from our track
         "-c:v", "copy",                    # copy the picture, no re-encoding
         "-af", loudness_filter(track), "-ar", 48000, "-c:a", "aac", "-b:a", "192k",
         "-movflags", "+faststart",
     ], output)
-    media.save_json(recipe_file, recipe)
+    file_helpers.save_json(recipe_file, recipe)
 
 
 def build_track(lines, seconds, path):

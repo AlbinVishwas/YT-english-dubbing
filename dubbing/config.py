@@ -1,7 +1,7 @@
 """Every setting lives here, so tuning never means hunting through the code."""
 from pathlib import Path
 
-PROJECT_DIR = Path(__file__).parent
+PROJECT_DIR = Path(__file__).parent.parent  # the repo root, one level above this package
 WORK_DIR = PROJECT_DIR / "work"      # cached files, safe to delete
 OUTPUT_DIR = PROJECT_DIR / "output"  # finished dubs
 

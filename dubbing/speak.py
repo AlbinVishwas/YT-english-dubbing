@@ -5,8 +5,7 @@ from pathlib import Path
 
 import edge_tts
 
-import config
-import media
+from . import config, file_helpers
 
 # edge-tts puts silence before and after the speech, nearly a second at the end.
 # Cutting it off means a clip's length is the length of the speech. ffmpeg can
@@ -18,13 +17,13 @@ TRIM_BOTH_ENDS = f"{TRIM_START},areverse,{TRIM_START},areverse"
 def chars_per_second(voice):
     """How fast this voice talks. Measured once per voice, then remembered."""
     speeds_file = config.WORK_DIR / "voice_speeds.json"
-    speeds = media.load_json(speeds_file) if speeds_file.exists() else {}
+    speeds = file_helpers.load_json(speeds_file) if speeds_file.exists() else {}
     if voice not in speeds:
         print(f"  measuring how fast {voice} speaks")
         clip = config.WORK_DIR / "voices" / f"{voice}.wav"
         asyncio.run(synthesize(config.SPEED_TEST_TEXT, voice, clip))
-        speeds[voice] = round(len(config.SPEED_TEST_TEXT) / media.duration(clip), 1)
-        media.save_json(speeds_file, speeds)
+        speeds[voice] = round(len(config.SPEED_TEST_TEXT) / file_helpers.duration(clip), 1)
+        file_helpers.save_json(speeds_file, speeds)
     return speeds[voice]
 
 
@@ -37,14 +36,14 @@ def global_rate(voice_dir, lines, voice):
     """
     file = voice_dir / "rate.json"
     if file.exists():
-        return media.load_json(file)["percent"]
+        return file_helpers.load_json(file)["percent"]
     step = max(1, len(lines) // config.RATE_SAMPLE_LINES)
     sample = [dict(line) for line in lines[::step]]
     speak(voice_dir, sample, voice)
     ratios = sorted(line["clip_seconds"] / (line["end"] - line["start"]) for line in sample)
     median = ratios[len(ratios) // 2]
     percent = round(max(config.MIN_GLOBAL_RATE, min(config.MAX_GLOBAL_RATE, (median - 1) * 100)))
-    media.save_json(file, {"percent": percent, "median_ratio": round(median, 2)})
+    file_helpers.save_json(file, {"percent": percent, "median_ratio": round(median, 2)})
     return percent
 
 
@@ -65,7 +64,7 @@ def speak(voice_dir, lines, voice):
         asyncio.run(synthesize_all(todo, voice))
 
     for line in lines:
-        line["clip_seconds"] = round(media.duration(line["clip"]), 2)
+        line["clip_seconds"] = round(file_helpers.duration(line["clip"]), 2)
     return lines
 
 
@@ -103,5 +102,5 @@ async def synthesize(text, voice, output, rate="+0%"):
                                  "run the same command again later.")
             await asyncio.sleep(2 ** attempt)
     trim = ["-i", mp3, "-af", TRIM_BOTH_ENDS, "-ar", config.SPEECH_SAMPLE_RATE, "-ac", 1]
-    await asyncio.to_thread(media.run_ffmpeg, trim, output)
+    await asyncio.to_thread(file_helpers.run_ffmpeg, trim, output)
     mp3.unlink()

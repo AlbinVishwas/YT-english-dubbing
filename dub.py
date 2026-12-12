@@ -7,15 +7,7 @@ import argparse
 import re
 import sys
 
-import config
-import download
-import fit
-import media
-import mux
-import report
-import speak
-import transcribe
-import translate
+from dubbing import config, download, file_helpers, fit_timing, mux, report, speak, transcribe, translate
 
 
 def parse_args():
@@ -69,7 +61,7 @@ def main():
 
     print("[1/6] Download")
     video, audio = download.fetch(args.url, args.input, args.limit_seconds)
-    video_seconds = media.duration(video)
+    video_seconds = file_helpers.duration(video)
 
     print("[2/6] Transcribe")
     transcript = transcribe.transcribe(job_dir, audio)
@@ -89,12 +81,12 @@ def main():
     lines = speak.speak(voice_dir, lines, voice)
 
     print("[5/6] Fit the timing")
-    lines = fit.fit(voice_dir, lines, voice, video_seconds)
+    lines = fit_timing.fit_lines(voice_dir, lines, voice, video_seconds)
 
     print("[6/6] Make the video")
     name = f"{job_dir.name}_{voice}"
     output = config.OUTPUT_DIR / f"{name}.mp4"
-    mux.mux(voice_dir, video, lines, output)
+    mux.make_video(voice_dir, video, lines, output)
 
     print(f"\nDone: {output}\n")
     report.write_report(config.OUTPUT_DIR / f"{name}_report.txt", voice_dir, lines,

@@ -3,8 +3,7 @@ import wave
 
 import numpy as np
 
-import config
-import media
+from . import config, file_helpers
 
 SENTENCE_ENDINGS = (".", "!", "?", "…", "。", "！", "？", "।")
 CLAUSE_ENDINGS = (",", ";", ":", "，", "、")
@@ -15,7 +14,7 @@ def transcribe(job_dir, audio_path):
     result_file = job_dir / "sentences.json"
     if result_file.exists():
         print("  already transcribed")
-        return media.load_json(result_file)
+        return file_helpers.load_json(result_file)
 
     samples = load_audio(audio_path)
     chunks = split_at_quiet_points(samples)
@@ -24,11 +23,11 @@ def transcribe(job_dir, audio_path):
     for number, (first, last) in enumerate(chunks, start=1):
         cache = job_dir / "transcript" / f"chunk{number:03}.json"
         if cache.exists():
-            chunk = media.load_json(cache)
+            chunk = file_helpers.load_json(cache)
         else:
             print(f"  transcribing part {number} of {len(chunks)}")
             chunk = run_whisper(samples[first:last], language)
-            media.save_json(cache, chunk)
+            file_helpers.save_json(cache, chunk)
         language = language or chunk["language"]
 
         offset = first / config.WHISPER_SAMPLE_RATE
@@ -46,7 +45,7 @@ def transcribe(job_dir, audio_path):
         for i, group in enumerate(group_into_sentences(words))
     ]
     result = {"language": language, "sentences": sentences}
-    media.save_json(result_file, result)
+    file_helpers.save_json(result_file, result)
     return result
 
 
@@ -178,21 +177,21 @@ def group_into_sentences(words):
     return join_short(groups)
 
 
-def length(words):
+def sentence_length(words):
     return words[-1]["end"] - words[0]["start"]
 
 
 def split_long(words):
     """Split a too-long sentence, preferring a comma or pause near the middle."""
-    if len(words) < 2 or length(words) <= config.MAX_SENTENCE_SECONDS:
+    if len(words) < 2 or sentence_length(words) <= config.MAX_SENTENCE_SECONDS:
         return [words]
-    middle = words[0]["start"] + length(words) / 2
+    middle = words[0]["start"] + sentence_length(words) / 2
 
     def score(i):
         before = words[i - 1]
         comma = before["word"].strip().endswith(CLAUSE_ENDINGS)
         pause = words[i]["start"] - before["end"]
-        off_centre = abs(before["end"] - middle) / length(words)
+        off_centre = abs(before["end"] - middle) / sentence_length(words)
         return comma + 2 * pause - 3 * off_centre
 
     cut = max(range(1, len(words)), key=score)
@@ -204,7 +203,7 @@ def join_short(groups):
     joined = []
     for group in groups:
         if (joined
-                and length(joined[-1]) < config.MIN_SENTENCE_SECONDS
+                and sentence_length(joined[-1]) < config.MIN_SENTENCE_SECONDS
                 and group[0]["start"] - joined[-1][-1]["end"] <= config.PAUSE_SECONDS
                 and group[-1]["end"] - joined[-1][0]["start"] <= config.MAX_SENTENCE_SECONDS):
             joined[-1] = joined[-1] + group

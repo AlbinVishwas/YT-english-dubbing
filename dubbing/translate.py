@@ -9,8 +9,7 @@ from google import genai
 from google.genai import errors, types
 from pydantic import BaseModel
 
-import config
-import media
+from . import config, file_helpers
 
 
 # The shapes we ask Gemini to reply in.
@@ -86,14 +85,14 @@ DEPENDS_ON_TRANSLATION = ["translation.json", "translation_progress.json",
 def forget_if_terms_changed(voice_dir, extra_terms):
     """A changed --term list means the saved translation no longer follows the rules."""
     terms_file = voice_dir / "extra_terms.json"
-    before = media.load_json(terms_file) if terms_file.exists() else {}
+    before = file_helpers.load_json(terms_file) if terms_file.exists() else {}
     if before == extra_terms:
         return
     if (voice_dir / "translation_progress.json").exists():
         print("  your --term list changed, translating again")
     for name in DEPENDS_ON_TRANSLATION:
         (voice_dir / name).unlink(missing_ok=True)
-    media.save_json(terms_file, extra_terms)
+    file_helpers.save_json(terms_file, extra_terms)
 
 
 def translate(job_dir, voice_dir, transcript, chars_per_second, extra_terms=None):
@@ -107,7 +106,7 @@ def translate(job_dir, voice_dir, transcript, chars_per_second, extra_terms=None
     result_file = voice_dir / "translation.json"
     if result_file.exists():
         print("  already translated")
-        return media.load_json(result_file)
+        return file_helpers.load_json(result_file)
 
     sentences = add_budgets(transcript["sentences"], chars_per_second)
     language = transcript["language"]
@@ -118,9 +117,9 @@ def translate(job_dir, voice_dir, transcript, chars_per_second, extra_terms=None
 
     # Saved after every batch, so a killed run only repeats the batch it was on.
     progress_file = voice_dir / "translation_progress.json"
-    done = media.load_json(progress_file) if progress_file.exists() else {}  # id -> English
+    done = file_helpers.load_json(progress_file) if progress_file.exists() else {}  # id -> English
     models_file = voice_dir / "translation_models.json"  # which model did which lines
-    models = media.load_json(models_file) if models_file.exists() else {}
+    models = file_helpers.load_json(models_file) if models_file.exists() else {}
     todo = [s for s in sentences if str(s["id"]) not in done]
     for start in range(0, len(todo), config.TRANSLATE_BATCH_LINES):
         batch = todo[start:start + config.TRANSLATE_BATCH_LINES]
@@ -130,12 +129,12 @@ def translate(job_dir, voice_dir, transcript, chars_per_second, extra_terms=None
         print(f"  lines {label} translated by {', '.join(used)}")
         done.update(english)
         models[f"lines {label}"] = used
-        media.save_json(models_file, models)
-        media.save_json(progress_file, done)
+        file_helpers.save_json(models_file, models)
+        file_helpers.save_json(progress_file, done)
 
     for sentence in sentences:
         sentence["english"] = done[str(sentence["id"])]
-    media.save_json(result_file, sentences)
+    file_helpers.save_json(result_file, sentences)
     return sentences
 
 
@@ -160,12 +159,12 @@ def make_guide(job_dir, sentences, language):
     """One look at the whole transcript first, so names and tone stay consistent."""
     guide_file = job_dir / "guide.json"
     if guide_file.exists():
-        return media.load_json(guide_file)
+        return file_helpers.load_json(guide_file)
     print("  reading the whole transcript for names and tone")
     text = " ".join(s["text"] for s in sentences)
     reply, _ = ask_gemini(GUIDE_PROMPT.format(language=language, text=text), Guide)
     guide = reply.model_dump()
-    media.save_json(guide_file, guide)
+    file_helpers.save_json(guide_file, guide)
     return guide
 
 
@@ -211,10 +210,10 @@ def shorten(voice_dir, requests):
         reply, model = ask_gemini(SHORTEN_PROMPT.format(lines=text), list[Line])
         result.update({str(line.id): line.english.strip() for line in reply})
 
-        models = media.load_json(models_file) if models_file.exists() else {}
+        models = file_helpers.load_json(models_file) if models_file.exists() else {}
         ids = ", ".join(str(r["id"] + 1) for r in batch)
         models[f"shortening line {ids}"] = [model]
-        media.save_json(models_file, models)
+        file_helpers.save_json(models_file, models)
     return result
 
 

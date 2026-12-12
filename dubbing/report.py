@@ -2,8 +2,7 @@
 import threading
 import time
 
-import config
-import media
+from . import config, file_helpers
 
 
 def start_timer(voice_dir):
@@ -14,7 +13,7 @@ def start_timer(voice_dir):
     Once a dub is finished, running it again adds nothing.
     """
     file = voice_dir / "time.json"
-    record = media.load_json(file) if file.exists() else {"seconds": 0, "finished": False}
+    record = file_helpers.load_json(file) if file.exists() else {"seconds": 0, "finished": False}
     earlier = record["seconds"]
     started = time.time()
     lock = threading.Lock()
@@ -23,7 +22,7 @@ def start_timer(voice_dir):
         with lock:
             if not record["finished"]:
                 record.update(seconds=earlier + time.time() - started, finished=finished)
-                media.save_json(file, record)
+                file_helpers.save_json(file, record)
             return record["seconds"]
 
     def keep_saving():
@@ -53,8 +52,8 @@ def write_report(path, voice_dir, lines, video_seconds, processing_seconds, voic
                  and line["speed"] == 1]
     rows = [
         ("Voice", f"{voice} ({rate:+d}% overall rate)"),
-        ("Video length", clock(video_seconds)),
-        ("Processing time", clock(processing_seconds)),
+        ("Video length", format_time(video_seconds)),
+        ("Processing time", format_time(processing_seconds)),
         ("Lines", len(lines)),
         ("Fit first time", len(lines) - len(shortened)),
         ("Left unchanged", len(unchanged)),
@@ -68,14 +67,14 @@ def write_report(path, voice_dir, lines, video_seconds, processing_seconds, voic
         ("Overlapping lines", overlaps),
     ]
     text = [f"{label + ':':<31}{value}" for label, value in rows] + ["Translated by:"]
-    models = media.load_json(voice_dir / "translation_models.json")
+    models = file_helpers.load_json(voice_dir / "translation_models.json")
     text += [f"  {batch}: {', '.join(used)}" for batch, used in models.items()]
     report = "\n".join(text)
     path.write_text(report + "\n", encoding="utf-8")
     print(report)
 
 
-def clock(seconds):
+def format_time(seconds):
     minutes, seconds = divmod(round(seconds), 60)
     hours, minutes = divmod(minutes, 60)
     return f"{hours}:{minutes:02}:{seconds:02}"

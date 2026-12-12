@@ -6,8 +6,7 @@ from pathlib import Path
 
 import yt_dlp
 
-import config
-import media
+from . import config, file_helpers
 
 
 def video_id(url=None, input_path=None):
@@ -75,12 +74,12 @@ def fetch(url=None, input_path=None, limit_seconds=None):
         video = job_dir / f"clip{source.suffix}"
         if not video.exists():
             print(f"  cutting the first {limit_seconds} s")
-            media.run_ffmpeg(["-i", source, "-t", limit_seconds, "-c", "copy"], video)
+            file_helpers.run_ffmpeg(["-i", source, "-t", limit_seconds, "-c", "copy"], video)
 
     audio = job_dir / "audio.wav"
     if audio.exists():
         print("  audio already extracted")
     else:
         print("  extracting audio")
-        media.run_ffmpeg(["-i", video, "-vn", "-ac", 1, "-ar", config.WHISPER_SAMPLE_RATE], audio)
+        file_helpers.run_ffmpeg(["-i", video, "-vn", "-ac", 1, "-ar", config.WHISPER_SAMPLE_RATE], audio)
     return video, audio
