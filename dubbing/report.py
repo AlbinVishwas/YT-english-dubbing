@@ -42,11 +42,10 @@ def write_report(path, voice_dir, lines, video_seconds, processing_seconds, voic
     """Write the run summary to `path` and print it."""
     shortened = [line for line in lines if line.get("shortened")]
     slowed = [line for line in lines if line.get("slowed")]
-    # Lines that finish well before the original speaker did, even at the slowest rate we allow.
-    floor_limited = [
-        line for line in lines
-        if line.get("rate_percent", 0) <= config.MIN_GLOBAL_RATE
-        and line["clip_seconds"] <= (line["end"] - line["start"]) * (1 - config.MIN_SLOWDOWN_PERCENT / 100)]
+    # Lines whose speech is clearly shorter than the original, whatever the speaking rate.
+    short_limit = 1 - config.MIN_SLOWDOWN_PERCENT / 100
+    shorter = [line for line in lines
+               if line["clip_seconds"] <= (line["end"] - line["start"]) * short_limit]
     sped_up = [line for line in lines if line["speed"] > 1]
     overlaps = sum(a["place"] + a["audio_seconds"] > b["place"] for a, b in zip(lines, lines[1:]))
     late = sum(line["drift"] > config.MAX_DRIFT_SECONDS for line in lines)
@@ -65,7 +64,7 @@ def write_report(path, voice_dir, lines, video_seconds, processing_seconds, voic
         ("Slowed down (per line)", len(slowed)),
         ("Sped up", len(sped_up)),
         ("Shortened", len(shortened)),
-        ("Shorter than original speech", f"{len(floor_limited)} (even at the slowest allowed rate)"),
+        ("Shorter than original speech", f"{len(shorter)} (by {config.MIN_SLOWDOWN_PERCENT}% or more)"),
         ("Largest speed-up", f"{fastest:.2f}x"),
         ("Worst drift", f"{drift:.2f} s"),
         ("Lines over 0.5 s late", late),
