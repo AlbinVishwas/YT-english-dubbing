@@ -1,6 +1,17 @@
-yt-dlp[default]
-mlx-whisper
-faster-whisper
-google-genai
-edge-tts
-python-dotenv
+# Also needed on the system (not installable with pip):
+#   Python 3.14 (the version this was built and tested with)
+#   ffmpeg, which includes ffprobe
+#   Deno, used by yt-dlp to read YouTube pages
+# On macOS: brew install python@3.14 ffmpeg deno
+
+yt-dlp[default]==2026.12.6
+# Transcription on the Apple GPU (Apple Silicon only), with a CPU fallback
+mlx-whisper==0.4.3; sys_platform == "darwin" and platform_machine == "arm64"
+faster-whisper==1.2.1
+# Translation
+google-genai==3.9.0
+pydantic==2.14.4
+# Speech
+edge-tts==7.4.2
+numpy==2.5.5
+python-dotenv==1.2.4
