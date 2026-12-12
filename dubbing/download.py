@@ -1,4 +1,8 @@
-"""Stage 1: get the video, and pull out its audio for transcription."""
+"""Stage 1: get the video, and pull out its audio for transcription.
+
+In: a YouTube URL or a local file, optionally cut to the first N seconds. Out:
+the path of the video and of a 16 kHz mono WAV, both cached in work/.
+"""
 import hashlib
 import re
 import shutil

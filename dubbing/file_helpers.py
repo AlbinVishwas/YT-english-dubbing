@@ -1,4 +1,8 @@
-"""Small file and ffmpeg helpers shared by the stages."""
+"""Small file and ffmpeg helpers shared by the stages.
+
+In: data or ffmpeg arguments. Out: files written all or nothing, so a killed run
+never leaves a half-written file that a resume would trust.
+"""
 import json
 import subprocess
 from pathlib import Path
@@ -14,6 +18,7 @@ def save_json(path, data):
 
 
 def load_json(path):
+    """Read a JSON file."""
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 

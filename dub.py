@@ -1,4 +1,8 @@
-"""Dub a video into English.
+"""Dub a video into English: the entry point that runs the six stages in order.
+
+In: a YouTube URL or a local video file. Out: an MP4 with English speech and the
+original picture, plus a report, both in output/. Every stage saves its work in
+work/, so running the same command again resumes where it stopped.
 
     python dub.py <youtube-url>
     python dub.py --input talk.mp4 --limit-seconds 120
@@ -11,6 +15,7 @@ from dubbing import config, download, file_helpers, fit_timing, mux, report, spe
 
 
 def parse_args():
+    """Read the command line."""
     parser = argparse.ArgumentParser(description="Dub a video into English.")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("url", nargs="?", help="YouTube URL")
@@ -28,6 +33,7 @@ def parse_args():
 
 
 def parse_terms(pairs):
+    """Turn the --term values into {original: English}."""
     terms = {}
     for pair in pairs:
         original, separator, english = pair.partition("=")
@@ -47,6 +53,7 @@ def pick_voice(choice):
 
 
 def main():
+    """Run all six stages for one video."""
     args = parse_args()
     sys.stdout.reconfigure(line_buffering=True)  # show progress as it happens
 

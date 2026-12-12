@@ -1,4 +1,9 @@
-"""Stage 2: turn speech into text with timestamps, grouped into sentences."""
+"""Stage 2: turn speech into text with timestamps, grouped into sentences.
+
+In: the 16 kHz WAV. Out: the detected language and a list of sentences, each with
+start, end and text, saved as sentences.json. Audio is processed in chunks, and
+text invented over silence or music is dropped.
+"""
 import wave
 
 import numpy as np
@@ -59,6 +64,7 @@ def load_audio(path):
 
 
 def loudness(samples):
+    """Root-mean-square level of the samples, from 0 (silent) to 1."""
     return float(np.sqrt(np.mean(samples ** 2))) if len(samples) else 0.0
 
 
@@ -70,8 +76,8 @@ def split_at_quiet_points(samples):
     """
     rate = config.WHISPER_SAMPLE_RATE
     size = config.TRANSCRIBE_CHUNK_SECONDS * rate
-    search = min(15 * rate, size // 2)  # look this far either side of the cut
-    window = rate // 2
+    search = min(config.CUT_SEARCH_SECONDS * rate, size // 2)  # look this far either side of the cut
+    window = int(rate * config.CUT_WINDOW_SECONDS)
     cuts = [0]
     while len(samples) - cuts[-1] > size + search:
         target = cuts[-1] + size
@@ -94,6 +100,7 @@ def run_whisper(samples, language):
 
 
 def run_mlx_whisper(samples, language):
+    """Transcribe one chunk on the Apple GPU."""
     import mlx_whisper
 
     result = mlx_whisper.transcribe(
@@ -103,7 +110,7 @@ def run_mlx_whisper(samples, language):
         word_timestamps=True,
         # These two reduce invented and looping text.
         condition_on_previous_text=False,
-        hallucination_silence_threshold=2.0,
+        hallucination_silence_threshold=config.SILENCE_HALLUCINATION_SECONDS,
     )
     segments = [make_segment(s["text"], s["no_speech_prob"], s["avg_logprob"],
                              s["compression_ratio"],
@@ -113,6 +120,7 @@ def run_mlx_whisper(samples, language):
 
 
 def run_faster_whisper(samples, language):
+    """Transcribe one chunk on the CPU."""
     from faster_whisper import WhisperModel
 
     model = WhisperModel(config.FASTER_WHISPER_MODEL, compute_type="int8")
@@ -144,9 +152,10 @@ def remove_invented_text(segments, samples):
         reason = None
         if loudness(samples[int(start * rate):int(end * rate)]) < config.SILENCE_LEVEL:
             reason = "the audio there is silent"
-        elif segment["no_speech_prob"] > 0.6 and segment["avg_logprob"] < -1.0:
+        elif (segment["no_speech_prob"] > config.NO_SPEECH_PROBABILITY
+              and segment["avg_logprob"] < config.LOW_CONFIDENCE_LOGPROB):
             reason = "probably not speech"
-        elif segment["compression_ratio"] > 2.4:
+        elif segment["compression_ratio"] > config.MAX_COMPRESSION_RATIO:
             reason = "same words looping"
         elif [s["text"] for s in kept[-2:]] == [segment["text"]] * 2:
             reason = "third identical line in a row"
@@ -178,6 +187,7 @@ def group_into_sentences(words):
 
 
 def sentence_length(words):
+    """Seconds from the first word's start to the last word's end."""
     return words[-1]["end"] - words[0]["start"]
 
 
@@ -192,7 +202,7 @@ def split_long(words):
         comma = before["word"].strip().endswith(CLAUSE_ENDINGS)
         pause = words[i]["start"] - before["end"]
         off_centre = abs(before["end"] - middle) / sentence_length(words)
-        return comma + 2 * pause - 3 * off_centre
+        return comma + config.SPLIT_PAUSE_WEIGHT * pause - config.SPLIT_CENTRE_WEIGHT * off_centre
 
     cut = max(range(1, len(words)), key=score)
     return split_long(words[:cut]) + split_long(words[cut:])

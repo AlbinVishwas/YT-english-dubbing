@@ -1,4 +1,9 @@
-"""Stage 4: turn each English line into a speech clip with edge-tts."""
+"""Stage 4: turn each English line into a speech clip with edge-tts.
+
+In: the English lines and a voice name. Out: one trimmed WAV clip per line, with
+its path and length added to the line. Also measures how fast a voice talks and
+picks one speaking rate for the whole video.
+"""
 import asyncio
 import hashlib
 from pathlib import Path
@@ -10,7 +15,8 @@ from . import config, file_helpers
 # edge-tts puts silence before and after the speech, nearly a second at the end.
 # Cutting it off means a clip's length is the length of the speech. ffmpeg can
 # only trim the start, so we reverse the audio to trim the end.
-TRIM_START = "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05"
+TRIM_START = (f"silenceremove=start_periods=1:start_threshold={config.SPEECH_SILENCE_DB}dB"
+              f":start_silence={config.SPEECH_KEPT_SILENCE_SECONDS}")
 TRIM_BOTH_ENDS = f"{TRIM_START},areverse,{TRIM_START},areverse"
 
 
@@ -69,6 +75,7 @@ def speak(voice_dir, lines, voice):
 
 
 def rate_text(line):
+    """The line's speaking rate in the form edge-tts expects, such as -12%."""
     return f"{line.get('rate_percent', 0):+d}%"
 
 
@@ -82,7 +89,7 @@ async def synthesize_all(lines, voice):
         async with limit:
             await synthesize(line["english"], voice, Path(line["clip"]), rate_text(line))
         finished += 1
-        if finished % 10 == 0 or finished == len(lines):
+        if finished % config.PROGRESS_EVERY_LINES == 0 or finished == len(lines):
             print(f"  spoke {finished} of {len(lines)} lines")
 
     await asyncio.gather(*(one(line) for line in lines))

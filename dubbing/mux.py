@@ -1,4 +1,8 @@
-"""Stage 6: build the English audio track and put it into the video."""
+"""Stage 6: build the English audio track and put it into the video.
+
+In: the placed clips and the source video. Out: the final MP4, with the picture
+copied untouched, the original sound replaced, and the loudness normalised.
+"""
 import json
 import subprocess
 import wave
@@ -27,7 +31,7 @@ def make_video(voice_dir, video, lines, output):
         "-i", video, "-i", track,
         "-map", "0:v:0", "-map", "1:a:0",  # picture from the video, sound only from our track
         "-c:v", "copy",                    # copy the picture, no re-encoding
-        "-af", loudness_filter(track), "-ar", 48000, "-c:a", "aac", "-b:a", "192k",
+        "-af", loudness_filter(track), "-ar", config.OUTPUT_AUDIO_RATE, "-c:a", "aac", "-b:a", config.OUTPUT_AUDIO_BITRATE,
         "-movflags", "+faststart",
     ], output)
     file_helpers.save_json(recipe_file, recipe)
@@ -72,7 +76,8 @@ def fade_edges(clip):
 
 def loudness_filter(path):
     """ffmpeg's loudnorm works best in two passes: measure first, then adjust."""
-    target = f"loudnorm=I={config.LOUDNESS_LUFS}:TP=-1.5:LRA=11"
+    target = (f"loudnorm=I={config.LOUDNESS_LUFS}:TP={config.LOUDNESS_TRUE_PEAK_DB}"
+              f":LRA={config.LOUDNESS_RANGE_LU}")
     command = ["ffmpeg", "-hide_banner", "-i", str(path),
                "-af", f"{target}:print_format=json", "-f", "null", "-"]
     log = subprocess.run(command, check=True, capture_output=True, text=True).stderr

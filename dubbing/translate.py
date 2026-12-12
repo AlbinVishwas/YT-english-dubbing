@@ -1,4 +1,9 @@
-"""Stage 3: translate each sentence into English that fits its time slot."""
+"""Stage 3: translate each sentence into English that fits its time slot.
+
+In: the sentences and the voice's speed in characters per second. Out: the same
+sentences with an English line and a character budget, saved per voice. Gemini
+first reads the whole transcript for names and tone, then translates in batches.
+"""
 import functools
 import json
 import os
@@ -14,17 +19,20 @@ from . import config, file_helpers
 
 # The shapes we ask Gemini to reply in.
 class Term(BaseModel):
+    """A name or technical term and its one English form."""
     original: str
     english: str
 
 
 class Guide(BaseModel):
+    """Notes on the whole video for the translator."""
     summary: str
     tone: str
     terms: list[Term]
 
 
 class Line(BaseModel):
+    """One translated line."""
     id: int
     english: str
 
@@ -147,11 +155,11 @@ def add_budgets(sentences, chars_per_second):
     result = []
     for i, sentence in enumerate(sentences):
         length = sentence["end"] - sentence["start"]
-        slot = length + 1.0
+        slot = length + config.BORROWED_PAUSE_SECONDS
         if i + 1 < len(sentences):
             slot = min(slot, sentences[i + 1]["start"] - sentence["start"])
         result.append({**sentence, "slot": round(slot, 2),
-                       "max_chars": max(12, int(slot * chars_per_second))})
+                       "max_chars": max(config.MIN_LINE_CHARS, int(slot * chars_per_second))})
     return result
 
 
@@ -177,7 +185,7 @@ def translate_batch(batch, sentences, done, guide, language):
     terms = [f'{t["original"]} = {t["english"]}' for t in guide["terms"]]
 
     result, used = {}, []
-    for _ in range(3):
+    for _ in range(config.MISSING_LINE_ATTEMPTS):
         missing = [{"id": s["id"], "max_chars": s["max_chars"], "text": s["text"]}
                    for s in batch if str(s["id"]) not in result]
         if not missing:
@@ -219,6 +227,7 @@ def shorten(voice_dir, requests):
 
 @functools.cache
 def client():
+    """The Gemini client, created once from the key in .env."""
     load_dotenv(config.PROJECT_DIR / ".env")
     key = os.getenv("GEMINI_API_KEY")
     if not key:

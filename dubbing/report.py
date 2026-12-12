@@ -1,4 +1,8 @@
-"""Timing the run, and the summary at the end."""
+"""Time the run and write the summary at the end.
+
+In: the finished lines and their timing. Out: a report file in output/ with the
+processing time (correct across resumes), fit statistics and the Gemini models used.
+"""
 import threading
 import time
 
@@ -28,13 +32,14 @@ def start_timer(voice_dir):
     def keep_saving():
         while True:
             save()
-            time.sleep(2)
+            time.sleep(config.TIMER_SAVE_SECONDS)
 
     threading.Thread(target=keep_saving, daemon=True).start()
     return lambda: save(finished=True)
 
 
 def write_report(path, voice_dir, lines, video_seconds, processing_seconds, voice, rate):
+    """Write the run summary to `path` and print it."""
     shortened = [line for line in lines if line.get("shortened")]
     slowed = [line for line in lines if line.get("slowed")]
     # Lines that finish well before the original speaker did, even at the slowest rate we allow.
@@ -75,6 +80,7 @@ def write_report(path, voice_dir, lines, video_seconds, processing_seconds, voic
 
 
 def format_time(seconds):
+    """Seconds as h:mm:ss."""
     minutes, seconds = divmod(round(seconds), 60)
     hours, minutes = divmod(minutes, 60)
     return f"{hours}:{minutes:02}:{seconds:02}"

@@ -1,12 +1,10 @@
 """Stage 5: make every line fit its place in the video.
 
-The rules: a line starts at most 0.5 s late, lines never overlap, and nothing is
-sped up more than 1.3x.
-
-  Too short?  Re-speak it a little slower (at most 10%), towards the length of
-              the original speech. Whatever pause is left stays.
-  Too long?   Speed it up, if 1.3x or less is enough.
-  Far too long?  Ask Gemini for a shorter wording and speak that instead.
+In: the lines with their speech clips. Out: for each line, the audio file to play
+and when to play it. A line starts at most 0.5 s late, lines never overlap, and
+nothing is sped up more than 1.3x. A short line is re-spoken a little slower (the
+remaining pause stays), a long one is sped up, and one that is far too long is
+sent back to Gemini for a shorter wording.
 """
 from pathlib import Path
 
@@ -31,7 +29,7 @@ def plan_timing(lines, video_seconds):
         start = max(line["start"], previous_end + config.GAP_SECONDS)
         # "room" ends where the next line should start. If we must, we can run a
         # little into it, because the next line is allowed to start slightly late.
-        room = max(next_start - start - config.GAP_SECONDS, 0.1)
+        room = max(next_start - start - config.GAP_SECONDS, config.MIN_ROOM_SECONDS)
         hard_room = room if is_last else room + config.MAX_DRIFT_SECONDS
 
         speed = min(max(1.0, line["clip_seconds"] / room), config.MAX_SPEEDUP)
@@ -46,6 +44,7 @@ def plan_timing(lines, video_seconds):
 
 
 def shorten_long_lines(voice_dir, lines, voice, video_seconds):
+    """Ask Gemini to reword lines that cannot fit even at the fastest speed."""
     # New wordings are saved, so a resumed run does not ask Gemini again.
     saved_file = voice_dir / "shortened.json"
     saved = file_helpers.load_json(saved_file) if saved_file.exists() else {}  # id -> English
@@ -64,10 +63,10 @@ def shorten_long_lines(voice_dir, lines, voice, video_seconds):
         print(f"  {len(too_long)} lines are too long, asking for shorter wording")
         requests = []
         for line in too_long:
-            # How much of the current text fits, with 10% to spare.
+            # How much of the current text fits, with a little to spare.
             fraction = line["hard_room"] * config.MAX_SPEEDUP / line["clip_seconds"]
             requests.append({"id": line["id"], "original": line["text"], "english": line["english"],
-                             "max_chars": int(len(line["english"]) * fraction * 0.9)})
+                             "max_chars": int(len(line["english"]) * fraction * config.SHORTEN_MARGIN)})
         shorter = translate.shorten(voice_dir, requests)
         for line in too_long:
             new = shorter.get(str(line["id"]))
@@ -95,7 +94,7 @@ def slow_short_lines(voice_dir, lines, voice, video_seconds):
             continue
         headroom = line.get("rate_percent", 0) - config.MIN_GLOBAL_RATE
         extra = min(shorter_by, config.MAX_SLOWDOWN_PERCENT, headroom)
-        if extra >= 3 and line["clip_seconds"] / (1 - extra / 100) <= line["room"]:
+        if extra >= config.MIN_USEFUL_SLOWDOWN_PERCENT and line["clip_seconds"] / (1 - extra / 100) <= line["room"]:
             line["rate_percent"] = line.get("rate_percent", 0) - extra
             line["slowed"] = True
     speak.speak(voice_dir, lines, voice)
