@@ -1,0 +1,6 @@
+yt-dlp[default]
+mlx-whisper
+faster-whisper
+google-genai
+edge-tts
+python-dotenv
